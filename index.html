@@ -206,9 +206,54 @@
                   </div>
                   <div class="flex flex-wrap items-center gap-2">
                     <button type="button" id="btn-quick-read-img" class="px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90 disabled:opacity-40 shadow-sm" disabled>▶ Đọc ECG từ ảnh này</button>
+                    <button type="button" id="btn-ai-analyze-img" class="px-3 py-2 rounded-lg border border-[var(--primary)] bg-[var(--surface)] text-[var(--primary)] font-semibold hover:bg-[var(--primary-soft)] disabled:opacity-40" title="Dùng Gemini Vision (API key cá nhân) để đọc số in sẵn trên tờ ECG và trích xuất đầy đủ hơn các thông số để bác sĩ duyệt">✨ Đọc đủ thông số bằng AI (Gemini)</button>
                     <button type="button" id="btn-scroll-review" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] font-medium hover:border-[var(--primary)]">Xem &amp; chỉnh số đo ↓</button>
                   </div>
                 </div>
+
+                <!-- Optional Gemini Vision AI (BYOK) Configuration & Explicit Privacy Gate -->
+                <details id="ai-config-box" class="border border-[var(--border)] rounded-xl bg-[var(--card)] text-xs overflow-hidden">
+                  <summary class="px-3 py-2 font-semibold flex flex-wrap items-center justify-between gap-2 cursor-pointer select-none">
+                    <span class="flex items-center gap-2">
+                      <span>✨ Cấu hình AI đọc ảnh ECG (Gemini Vision · Tùy chọn · API key cá nhân)</span>
+                      <span id="ai-key-status" class="px-2 py-0.5 rounded-full text-[11px] font-medium badge-soft">Chưa nhập API key</span>
+                    </span>
+                  </summary>
+                  <div class="p-3 pt-2 border-t border-[var(--border)] space-y-2.5">
+                    <div class="text-[var(--muted-foreground)] leading-relaxed">
+                      Mặc định ứng dụng <strong>chỉ xử lý cục bộ trong trình duyệt, KHÔNG gửi ảnh ra ngoài</strong>. Khi bật chế độ AI, ảnh đang xem sẽ được gửi trực tiếp từ trình duyệt tới <strong>Google Gemini API</strong> (<code>store: false</code> — không lưu trên máy chủ Gemini) bằng <strong>API key cá nhân</strong> của bác để trích xuất số máy in (HR, PR, QRS, QT, Trục) và nhận diện sóng 12 CĐ cho bác sĩ duyệt trước khi chạy bộ quy tắc 12 bước.
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                      <label class="sm:col-span-6 flex flex-col gap-1">
+                        <span class="text-[var(--muted-foreground)] font-medium">Gemini API Key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="underline text-[var(--primary)]">lấy miễn phí tại Google AI Studio</a>)</span>
+                        <input type="password" id="ai-api-key" autocomplete="off" placeholder="Dán AIza... vào đây (chỉ lưu tạm trên trình duyệt này)" class="mono" />
+                      </label>
+                      <label class="sm:col-span-4 flex flex-col gap-1">
+                        <span class="text-[var(--muted-foreground)] font-medium">Mô hình Gemini</span>
+                        <select id="ai-model">
+                          <option value="gemini-helium">gemini-helium (Mặc định · Nhanh &amp; chuẩn)</option>
+                          <option value="gemini-4-neon">gemini-4-neon (Chất lượng cao)</option>
+                          <option value="gemini-4-carbon">gemini-4-carbon (Suy luận mạnh nhất)</option>
+                          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Nhanh nhất · Tiết kiệm)</option>
+                        </select>
+                      </label>
+                      <div class="sm:col-span-2 flex gap-1.5">
+                        <button type="button" id="btn-ai-clear-key" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--error)] hover:border-[var(--error)]">Xóa key</button>
+                      </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-4">
+                      <label class="flex items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)]">
+                        <input type="checkbox" id="ai-remember-key" class="accent-[var(--primary)]" />
+                        <span>Ghi nhớ API key trên trình duyệt này (<code>localStorage</code>; mặc định tự xóa khi đóng tab)</span>
+                      </label>
+                    </div>
+                    <label class="flex items-start gap-2 p-2 rounded-lg border border-[var(--warning)] bg-[var(--background)] cursor-pointer">
+                      <input type="checkbox" id="ai-privacy-consent" class="mt-0.5 accent-[var(--primary)]" />
+                      <span class="text-[var(--foreground)]"><strong>Xác nhận bắt buộc trước khi gọi AI:</strong> Tôi xác nhận ảnh này là <strong>ảnh học tập / tổng hợp (KHÔNG chứa ảnh hay thông tin bệnh nhân thật)</strong> và đồng ý gửi ảnh qua HTTPS tới Google Gemini API để trích xuất thông số chờ bác sĩ duyệt.</span>
+                    </label>
+                    <div id="ai-status-msg" class="hidden p-2 rounded-lg border border-[var(--border)] bg-[var(--background)]"></div>
+                  </div>
+                </details>
 
                 <!-- Viewer Toolbar -->
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -3575,15 +3620,143 @@ ${suggest}
       const quickReadBtn = document.getElementById('btn-quick-read-img');
       const quickStatus = document.getElementById('img-quick-status');
 
+      const ai = imgState.aiResult;
+      if (ai && ai.data) {
+        const d = ai.data;
+        const aiQuality = d.quality || 'TRUNG BÌNH';
+        const aiConfStyle = {
+          'CAO': 'badge-green',
+          'TRUNG BÌNH': 'badge-yellow',
+          'THẤP': 'badge-soft',
+          'KHÔNG DÙNG': 'badge-red'
+        }[aiQuality] || 'badge-soft';
+        confEl.className = `px-2 py-0.5 rounded-full font-bold ${aiConfStyle}`;
+        confEl.textContent = `AI (${ai.model}): ${aiQuality}`;
+
+        const metaPairs = [
+          ['Kích thước', `${imgState.width}×${imgState.height} px`],
+          ['Nguồn trích xuất', `AI · ${ai.model}`],
+          ['Lưới cục bộ', r && r.px_mm_x ? `${r.px_mm_x} / ${r.px_mm_y} px/mm` : 'Theo AI'],
+          ['Tốc độ / Chuẩn', `${d.speed || document.getElementById('img-speed').value} mm/s · ${d.gain || document.getElementById('img-gain').value} mm/mV`]
+        ];
+        metaEl.innerHTML = metaPairs.map(([k, v]) => `<div class="p-1.5 rounded border border-[var(--border)] bg-[var(--background)]"><span class="text-[var(--muted-foreground)]">${k}:</span> <strong>${escImgHtml(v)}</strong></div>`).join('');
+
+        const aiWarns = [];
+        if (d.quality_notes) aiWarns.push(`Chất lượng (AI): ${d.quality_notes}`);
+        if (Array.isArray(d.notes)) d.notes.forEach(n => { if (n) aiWarns.push(n); });
+        aiWarns.push('Mọi số liệu AI trích xuất đều phải được bác sĩ đối chiếu lại trên ảnh gốc trước khi áp dụng.');
+        warnEl.innerHTML = aiWarns.map(w => `<li>${escImgHtml(w)}</li>`).join('');
+
+        if (aiQuality === 'KHÔNG DÙNG') {
+          revEl.innerHTML = `<div class="p-2.5 rounded-lg border border-[var(--error)] bg-[var(--background)] text-[var(--error)] font-medium">AI đánh giá ảnh KHÔNG DÙNG ĐƯỢC (${escImgHtml(d.quality_notes || 'quá mờ hoặc không đọc được')}) — không áp dụng, không suy đoán.</div>`;
+          applyBtn.disabled = true;
+          if (quickReadBtn) quickReadBtn.disabled = true;
+          if (quickStatus) quickStatus.innerHTML = `<span class="text-[var(--error)] font-semibold">⚠️ AI đánh giá: KHÔNG DÙNG</span> — không áp dụng, không suy đoán.`;
+          return;
+        }
+
+        const aiRows = [];
+        const srcTag = d.intervals_from_printout ? 'may-in' : 'ai-anh';
+        const pushNum = (key, label, val, src = 'ai-anh', step = '0.1') => {
+          if (val !== null && val !== undefined && val !== '' && !isNaN(Number(val))) {
+            aiRows.push({ kind: 'num', key, label, val: Number(val), src, step, checked: true });
+          }
+        };
+        const pushSel = (key, label, val, options, src = 'ai-anh') => {
+          if (val && options.some(o => o[0] === val)) {
+            aiRows.push({ kind: 'sel', key, label, val, options, src, checked: true });
+          }
+        };
+
+        pushNum('hr', 'Tần số thất (HR, l/ph)', d.hr, srcTag, '1');
+        pushNum('pr', 'Khoảng PR (ms)', d.pr, srcTag, '1');
+        pushNum('qrs', 'Độ rộng QRS (ms)', d.qrs, srcTag, '1');
+        pushNum('qt', 'Khoảng QT (ms)', d.qt, srcTag, '1');
+        pushNum('axis', 'Trục QRS (°)', d.axis, srcTag, '1');
+
+        pushSel('rhythm', 'Nhịp nền', d.rhythm, [
+          ['NSR', 'Nhịp xoang (NSR)'],
+          ['AF', 'Rung/Cuồng nhĩ (AF)'],
+          ['OTHER', 'Nhịp khác']
+        ], 'ai-anh');
+        pushSel('v1qrs', 'Hình dạng QRS V1', d.v1qrs, [
+          ['rS', 'rS (bình thường)'],
+          ["rSr'", "rSr'"],
+          ["rsR'", "rsR'"],
+          ['qR', 'qR'],
+          ['QS', 'QS'],
+          ['R', 'R đơn pha']
+        ], 'ai-anh');
+
+        const amps = d.amplitudes || {};
+        [
+          ['SV1', 'S V1 (mm)'], ['RV5', 'R V5 (mm)'], ['RV6', 'R V6 (mm)'],
+          ['RaVL', 'R aVL (mm)'], ['SV3', 'S V3 (mm)'], ['RV1', 'R V1 (mm)'],
+          ['RV3', 'R V3 (mm)'], ['limb_max', 'Max chi (mm)'], ['chest_max', 'Max ngực (mm)']
+        ].forEach(([ak, lbl]) => pushNum(`amp:${ak}`, lbl, amps[ak], 'ai-anh', '0.5'));
+
+        const leadsObj = d.leads || {};
+        ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'].forEach(ld => {
+          const itemLd = leadsObj[ld];
+          if (!itemLd || typeof itemLd !== 'object') return;
+          pushNum(`st:${ld}`, `ST tại J — ${ld} (mm)`, itemLd.st, 'ai-anh', '0.5');
+          pushNum(`q:${ld}`, `Sóng Q — ${ld} (ms)`, itemLd.q, 'ai-anh', '5');
+          pushSel(`qs:${ld}`, `Dạng QS — ${ld}`, itemLd.qs, [['no', 'Không'], ['yes', 'Có QS']], 'ai-anh');
+          pushNum(`t:${ld}`, `Biên độ T — ${ld} (mm)`, itemLd.t, 'ai-anh', '0.5');
+        });
+
+        revEl.innerHTML = aiRows.length ? `
+          <div class="p-2 rounded-lg border border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--foreground)] text-xs">
+            <strong>✨ Kết quả trích xuất từ AI (${escImgHtml(ai.model)}):</strong> Tìm thấy <strong>${aiRows.length} thông số</strong> (nguồn <code>${srcTag}</code> / <code>ai-anh</code>). Bác sĩ kiểm tra, bỏ tích hoặc chỉnh sửa các dòng chưa chắc chắn rồi bấm <strong>▶ Đọc ECG từ ảnh này</strong>.
+          </div>
+          <div class="table-wrapper border border-[var(--border)] rounded-lg max-h-64" tabindex="0" role="region" aria-label="Bảng duyệt số đo từ AI">
+            <table class="text-xs">
+              <thead>
+                <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                  <th class="p-1.5 text-center">Dùng</th>
+                  <th class="p-1.5 text-left">Thông số AI trích xuất</th>
+                  <th class="p-1.5 text-center">Giá trị (chỉnh được)</th>
+                  <th class="p-1.5 text-center">Nguồn số</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--border)]">
+                ${aiRows.map(row => `
+                  <tr>
+                    <td class="p-1.5 text-center"><input type="checkbox" class="rev-check accent-[var(--primary)]" data-rkey="${escImgHtml(row.key)}" data-rsrc="${escImgHtml(row.src)}" data-rkind="${row.kind}" checked /></td>
+                    <td class="p-1.5 font-medium">${escImgHtml(row.label)}</td>
+                    <td class="p-1.5 text-center">${row.kind === 'num'
+                      ? `<input type="number" step="${row.step}" class="rev-val w-24 text-center mono" data-rkey="${escImgHtml(row.key)}" value="${row.val}" />`
+                      : `<select class="rev-val text-xs py-0.5 px-1.5" data-rkey="${escImgHtml(row.key)}">${row.options.map(([ov, ol]) => `<option value="${escImgHtml(ov)}"${ov === row.val ? ' selected' : ''}>${escImgHtml(ol)}</option>`).join('')}</select>`
+                    }</td>
+                    <td class="p-1.5 text-center"><span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono">${escImgHtml(row.src)}</span></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : `<div class="p-2.5 rounded-lg border border-[var(--warning)] bg-[var(--background)] text-[var(--muted-foreground)]">AI không trích xuất được thông số chắc chắn nào từ ảnh này.</div>`;
+
+        const canApplyAi = aiRows.length > 0;
+        applyBtn.disabled = !canApplyAi;
+        if (quickReadBtn) quickReadBtn.disabled = !canApplyAi;
+        if (quickStatus) {
+          const hrPart = d.hr != null ? ` · HR ${d.hr} l/ph` : '';
+          quickStatus.innerHTML = canApplyAi
+            ? `✨ <strong>AI (${escImgHtml(ai.model)}) đã trích xuất ${aiRows.length} thông số</strong>${hrPart} · Chất lượng: <strong>${escImgHtml(aiQuality)}</strong>. Bấm <strong>▶ Đọc ECG từ ảnh này</strong> hoặc kiểm tra/chỉnh sửa bên dưới.`
+            : `AI không đọc được thông số rõ ràng từ ảnh này.`;
+        }
+        return;
+      }
+
       if (!r) {
         confEl.className = 'px-2 py-0.5 rounded-full font-bold badge-soft';
         confEl.textContent = 'Chưa đo';
         metaEl.innerHTML = `<div class="p-1.5 rounded border border-[var(--border)] bg-[var(--background)]">Kích thước: <strong>${imgState.width}×${imgState.height}</strong></div>`;
-        warnEl.innerHTML = '<li>Bấm "Đo ảnh đang xem" để kiểm tra lưới, xung chuẩn và trích xuất số đo.</li>';
-        revEl.innerHTML = '<p class="text-[var(--muted-foreground)]">Chưa có số đo tự động. Bạn cũng có thể kéo thước Caliper trên ảnh để đo tay.</p>';
+        warnEl.innerHTML = '<li>Bấm "Đo ảnh đang xem" hoặc "✨ Đọc đủ thông số bằng AI (Gemini)" để phân tích ảnh.</li>';
+        revEl.innerHTML = '<p class="text-[var(--muted-foreground)]">Chưa có số đo tự động. Bạn cũng có thể kéo thước Caliper trên ảnh hoặc dùng AI để trích xuất.</p>';
         applyBtn.disabled = true;
         if (quickReadBtn) quickReadBtn.disabled = true;
-        if (quickStatus) quickStatus.textContent = 'Ảnh chưa đo tự động — bấm "Đo ảnh đang xem" để phân tích lưới & sóng.';
+        if (quickStatus) quickStatus.textContent = 'Ảnh chưa đo tự động — bấm "Đo ảnh đang xem" hoặc "✨ Đọc đủ thông số bằng AI (Gemini)".';
         return;
       }
 
@@ -3608,14 +3781,14 @@ ${suggest}
         : '<li class="text-[var(--success)]">Không phát hiện lỗi chất lượng nghiêm trọng. Vẫn cần đối chiếu vạch xanh/tím trên ảnh.</li>';
 
       if (r.do_tin_cay === 'KHÔNG DÙNG') {
-        revEl.innerHTML = `<div class="p-2.5 rounded-lg border border-[var(--error)] bg-[var(--background)] text-[var(--error)] font-medium">Ảnh không đạt chất lượng đo tự động (${r.do_tin_cay}) — hệ thống KHÔNG suy đoán số đo. Vui lòng chụp lại ảnh rõ có lưới, hiệu chuẩn tay 1 ô lớn để đo bằng Caliper, hoặc nhập trực tiếp thông số máy in ở bảng dưới.</div>`;
+        revEl.innerHTML = `<div class="p-2.5 rounded-lg border border-[var(--error)] bg-[var(--background)] text-[var(--error)] font-medium">Đo cục bộ không đạt chuẩn (${r.do_tin_cay}) — hệ thống KHÔNG suy đoán số đo. Bác sĩ có thể bấm <strong>✨ Đọc đủ thông số bằng AI (Gemini)</strong> ở trên, đổi bố cục (3×4 / 6×2), hiệu chuẩn tay bằng Caliper, hoặc nhập trực tiếp thông số máy in ở bảng dưới.</div>`;
         applyBtn.disabled = true;
         if (quickReadBtn) quickReadBtn.disabled = true;
-        if (quickStatus) quickStatus.innerHTML = `<span class="text-[var(--error)] font-semibold">⚠️ Độ tin cậy: KHÔNG DÙNG</span> — ảnh mờ hoặc không nhận diện được lưới 5 mm. Không áp dụng, không suy đoán; hãy chọn ảnh rõ hơn hoặc nhập chỉ số ở mục B–D.`;
+        if (quickStatus) quickStatus.innerHTML = `<span class="text-[var(--error)] font-semibold">⚠️ Đo cục bộ: KHÔNG DÙNG</span> — hãy thử bấm <strong>✨ Đọc đủ thông số bằng AI (Gemini)</strong>, đổi bố cục ảnh (3×4 ↔ 6×2), hoặc nhập chỉ số ở mục B–D.`;
         return;
       }
 
-      // Build editable review table
+      // Build editable review table (local code-anh)
       const rows = [];
       if (r.hr_trung_vi != null) {
         rows.push({ key: 'hr', label: 'Tần số thất (HR, l/ph)', val: r.hr_trung_vi, src: 'code-anh', checked: true });
@@ -3662,7 +3835,7 @@ ${suggest}
             <tbody class="divide-y divide-[var(--border)]">
               ${rows.map(row => `
                 <tr>
-                  <td class="p-1.5 text-center"><input type="checkbox" class="rev-check accent-[var(--primary)]" data-rkey="${row.key}" ${row.checked ? 'checked' : ''} /></td>
+                  <td class="p-1.5 text-center"><input type="checkbox" class="rev-check accent-[var(--primary)]" data-rkey="${row.key}" data-rsrc="${row.src}" data-rkind="num" ${row.checked ? 'checked' : ''} /></td>
                   <td class="p-1.5 font-medium">${row.label}</td>
                   <td class="p-1.5 text-center"><input type="number" step="0.1" class="rev-val w-24 text-center mono" data-rkey="${row.key}" value="${row.val}" /></td>
                   <td class="p-1.5 text-center"><span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono">${row.src}</span></td>
@@ -3680,8 +3853,8 @@ ${suggest}
         const hrPart = r.hr_trung_vi != null ? ` · HR ~${r.hr_trung_vi} l/ph` : '';
         const stCount = Object.keys(r.st_j_cho_ecg_core).length;
         quickStatus.innerHTML = canApply
-          ? `Đã đo tự động · <strong>Độ tin cậy: ${r.do_tin_cay}</strong>${hrPart} · ${stCount} CĐ ST tin cậy (${rows.length} thông số chờ BS duyệt). Bấm <strong>▶ Đọc ECG từ ảnh này</strong> hoặc kiểm tra vạch xanh/tím và chỉnh số bên dưới.`
-          : `Chưa trích xuất được thông số đạt chuẩn để áp dụng — hãy kéo thước Caliper hoặc nhập tay.`;
+          ? `Đã đo cục bộ · <strong>Độ tin cậy: ${r.do_tin_cay}</strong>${hrPart} · ${stCount} CĐ ST tin cậy (${rows.length} thông số). Bấm <strong>▶ Đọc ECG từ ảnh này</strong> hoặc bấm <strong>✨ Đọc đủ thông số bằng AI</strong> để lấy thêm PR/QT/Trục/Q/T.`
+          : `Chưa trích xuất được thông số đạt chuẩn để áp dụng — hãy thử bấm <strong>✨ Đọc đủ thông số bằng AI</strong> hoặc nhập tay.`;
       }
     }
 
@@ -3725,6 +3898,7 @@ ${suggest}
         imgState.width = 0;
         imgState.height = 0;
         imgState.result = null;
+        imgState.aiResult = null;
         imgState.manualPxPerMm = null;
         imgState.manualCalMode = false;
         imgState.caliper = { active: false, x1: null, y1: null, x2: null, y2: null, lastDtMs: null, lastHr: null, lastDvMm: null };
@@ -3734,6 +3908,7 @@ ${suggest}
       imgState.width = item.width;
       imgState.height = item.height;
       imgState.result = item.result;
+      imgState.aiResult = item.aiResult || null;
       imgState.manualPxPerMm = item.manualPxPerMm;
       imgState.manualCalMode = false;
       imgState.caliper = item.caliper;
@@ -3780,11 +3955,17 @@ ${suggest}
         let badgeTxt = 'Chưa đo';
         if (item.status === 'error') {
           badgeCls = 'badge-red'; badgeTxt = 'LỖI ĐỌC';
+        } else if (isApplied) {
+          badgeCls = 'badge-green'; badgeTxt = 'ĐÃ ÁP DỤNG';
+        } else if (item.aiResult && item.aiResult.data) {
+          if (item.aiResult.data.quality === 'KHÔNG DÙNG') {
+            badgeCls = 'badge-red'; badgeTxt = 'AI: KHÔNG DÙNG';
+          } else {
+            badgeCls = 'badge-green'; badgeTxt = '✨ AI XONG';
+          }
         } else if (item.result) {
           if (item.result.do_tin_cay === 'KHÔNG DÙNG') {
             badgeCls = 'badge-red'; badgeTxt = 'KHÔNG DÙNG';
-          } else if (isApplied) {
-            badgeCls = 'badge-green'; badgeTxt = 'ĐÃ ÁP DỤNG';
           } else if (item.result.do_tin_cay === 'CAO') {
             badgeCls = 'badge-green'; badgeTxt = 'CAO';
           } else if (item.result.do_tin_cay === 'TRUNG BÌNH') {
@@ -3793,8 +3974,11 @@ ${suggest}
             badgeCls = 'badge-soft'; badgeTxt = 'THẤP';
           }
         }
-        const hrTxt = (item.result && item.result.hr_trung_vi != null && item.result.do_tin_cay !== 'KHÔNG DÙNG')
-          ? `${item.result.hr_trung_vi} l/ph`
+        const aiHr = (item.aiResult && item.aiResult.data && item.aiResult.data.hr != null) ? item.aiResult.data.hr : null;
+        const localHr = (item.result && item.result.hr_trung_vi != null && item.result.do_tin_cay !== 'KHÔNG DÙNG') ? item.result.hr_trung_vi : null;
+        const bestHr = aiHr != null ? aiHr : localHr;
+        const hrTxt = bestHr != null
+          ? `${Math.round(bestHr)} l/ph`
           : (item.status === 'error' ? 'Không đọc được' : `${item.width}×${item.height}`);
 
         return `<div class="img-thumb-card${isActive ? ' is-active' : ''}" role="option" aria-selected="${isActive ? 'true' : 'false'}" tabindex="0" data-img-idx="${idx}" title="${escImgHtml(item.name)}">
@@ -4230,9 +4414,12 @@ ${suggest}
     // Clear all images from RAM
     document.getElementById('btn-clear-img').addEventListener('click', clearAllImages);
 
-    // Run automatic measurement on active image
+    // Run automatic measurement on active image (local code-anh)
     document.getElementById('btn-run-img-measure').addEventListener('click', () => {
       if (imgState.activeIndex < 0) return;
+      const activeItem = getActiveImageItem();
+      if (activeItem) activeItem.aiResult = null;
+      imgState.aiResult = null;
       measureItemAt(imgState.activeIndex);
     });
 
@@ -4359,40 +4546,76 @@ ${suggest}
     // Physician Apply Reviewed Image Data -> Reader Form (strict new-case isolation by default)
     document.getElementById('btn-apply-img-data').addEventListener('click', () => {
       const r = imgState.result;
-      if (!r || r.do_tin_cay === 'KHÔNG DÙNG') return;
+      const ai = imgState.aiResult;
+      const useAi = Boolean(ai && ai.data && ai.data.quality !== 'KHÔNG DÙNG');
+      if (!useAi && (!r || r.do_tin_cay === 'KHÔNG DÙNG')) return;
+
       const keepExisting = Boolean(document.getElementById('img-keep-existing')?.checked);
       const reviewed = [];
       document.querySelectorAll('#img-review-body .rev-check').forEach(cb => {
         if (!cb.checked) return;
         const key = cb.dataset.rkey;
+        const src = cb.dataset.rsrc || (useAi ? 'ai-anh' : 'code-anh');
+        const kind = cb.dataset.rkind || 'num';
         const valInput = document.querySelector(`#img-review-body .rev-val[data-rkey="${key}"]`);
         if (!valInput || valInput.value === '') return;
-        const v = parseFloat(valInput.value);
-        if (!isNaN(v)) reviewed.push({ key, val: v });
+        if (kind === 'sel') {
+          reviewed.push({ key, val: valInput.value, src, kind });
+        } else {
+          const v = parseFloat(valInput.value);
+          if (!isNaN(v)) reviewed.push({ key, val: v, src, kind });
+        }
       });
+      if (!reviewed.length) return;
 
       if (!keepExisting) {
         clearCaseBlank();
       }
 
-      let appliedSt = false, appliedAmp = false, appliedQrs = false;
-      reviewed.forEach(({ key, val }) => {
-        if (key === 'hr') { document.getElementById('in-hr').value = Math.round(val); setFieldSource('hr', 'code-anh'); }
-        else if (key === 'qrs') { document.getElementById('in-qrs').value = Math.round(val); setFieldSource('qrs', 'code-anh'); appliedQrs = true; }
+      let stSrc = null, ampSrc = null;
+      reviewed.forEach(({ key, val, src }) => {
+        if (key === 'hr') { document.getElementById('in-hr').value = Math.round(val); setFieldSource('hr', src); }
+        else if (key === 'pr') { document.getElementById('in-pr').value = Math.round(val); setFieldSource('pr', src); }
+        else if (key === 'qrs') { document.getElementById('in-qrs').value = Math.round(val); setFieldSource('qrs', src); }
+        else if (key === 'qt') { document.getElementById('in-qt').value = Math.round(val); setFieldSource('qt', src); }
+        else if (key === 'axis') { document.getElementById('in-axis').value = Math.round(val); setFieldSource('axis', src); }
+        else if (key === 'rhythm') { document.getElementById('in-rhythm').value = val; }
+        else if (key === 'v1qrs') { document.getElementById('in-v1qrs').value = val; }
         else if (key.startsWith('st:')) {
           const lead = key.slice(3);
           const el = matrixBody.querySelector(`[data-lead="${lead}"][data-field="st"]`);
-          if (el) { el.value = val; appliedSt = true; }
+          if (el) { el.value = val; stSrc = src; }
+        } else if (key.startsWith('q:')) {
+          const lead = key.slice(2);
+          const el = matrixBody.querySelector(`[data-lead="${lead}"][data-field="q"]`);
+          if (el) { el.value = Math.max(0, Math.round(val)); }
+        } else if (key.startsWith('qs:')) {
+          const lead = key.slice(3);
+          const el = matrixBody.querySelector(`[data-lead="${lead}"][data-field="qs"]`);
+          if (el) { el.value = val; }
+        } else if (key.startsWith('t:')) {
+          const lead = key.slice(2);
+          const el = matrixBody.querySelector(`[data-lead="${lead}"][data-field="t"]`);
+          if (el) { el.value = val; }
         } else if (key.startsWith('amp:')) {
           const ampKey = key.slice(4);
           const el = document.getElementById('amp-' + ampKey);
-          if (el) { el.value = val; appliedAmp = true; }
+          if (el) { el.value = val; ampSrc = src; }
         }
       });
-      if (appliedSt) setFieldSource('st', 'code-anh');
-      if (appliedAmp) setFieldSource('amp', 'code-anh');
-      document.getElementById('in-std').value = String(r.xung_chuan_mm >= 4 && r.xung_chuan_mm <= 6 ? 5 : r.chuan_mm_mV);
-      lastImgQualityNote = `Độ tin cậy ảnh: ${r.do_tin_cay} (${r.width}×${r.height} px, lưới ${r.px_mm_x || '?'} px/mm). ${r.st_can_dem_o_bang_mat.length ? 'CĐ ST chưa tin cậy cần đếm mắt: ' + r.st_can_dem_o_bang_mat.join(', ') + '.' : ''}`;
+      if (stSrc) setFieldSource('st', stSrc);
+      if (ampSrc) setFieldSource('amp', ampSrc);
+
+      if (useAi) {
+        const gainVal = ai.data.gain === 5 ? '5' : '10';
+        document.getElementById('in-std').value = gainVal;
+        const notesTxt = Array.isArray(ai.data.notes) && ai.data.notes.length ? ' Ghi chú AI: ' + ai.data.notes.join('; ') : '';
+        lastImgQualityNote = `Trích xuất AI (${ai.model}, chất lượng: ${ai.data.quality || 'TRUNG BÌNH'}).${notesTxt} Bác sĩ cần đối chiếu lại số liệu với ảnh gốc.`;
+      } else {
+        document.getElementById('in-std').value = String(r.xung_chuan_mm >= 4 && r.xung_chuan_mm <= 6 ? 5 : r.chuan_mm_mV);
+        lastImgQualityNote = `Độ tin cậy ảnh: ${r.do_tin_cay} (${r.width}×${r.height} px, lưới ${r.px_mm_x || '?'} px/mm). ${r.st_can_dem_o_bang_mat.length ? 'CĐ ST chưa tin cậy cần đếm mắt: ' + r.st_can_dem_o_bang_mat.join(', ') + '.' : ''}`;
+      }
+
       const activeItem = getActiveImageItem();
       caseContext.imageName = activeItem ? activeItem.name : caseContext.imageName;
       caseContext.appliedImageId = activeItem ? activeItem.id : null;
@@ -4400,20 +4623,277 @@ ${suggest}
       caseContext.sourceType = keepExisting ? 'image_merged' : 'image_applied';
       caseContext.clearedPrevious = !keepExisting;
 
+      const srcDesc = useAi ? `AI (${escImgHtml(ai.model)})` : '<code>code-anh</code>';
       if (!keepExisting) {
         showCaseBanner(
-          `<strong>Ca mới từ ảnh "${escImgHtml(caseContext.imageName)}" đã nạp (${reviewed.length} thông số nguồn <code>code-anh</code>):</strong> Mọi trường không trích từ ảnh (Tuổi, Giới, PR${appliedQrs ? '' : ', QRS'}, QT, Trục, bối cảnh ca cũ) đã được <strong>xóa trống (<code>chưa đo</code>)</strong> để tránh trộn số ca cũ. Hãy nhập Tuổi/Giới và các khoảng đo còn thiếu của đúng ca này.`,
+          `<strong>Ca mới từ ảnh "${escImgHtml(caseContext.imageName)}" đã nạp (${reviewed.length} thông số từ ${srcDesc}):</strong> Mọi trường không trích được đã được <strong>xóa trống (<code>chưa đo</code>)</strong> để tránh trộn số ca cũ. Hãy kiểm tra và nhập thêm Tuổi/Giới hoặc các mục còn thiếu của đúng ca này.`,
           'warn'
         );
       } else {
         showCaseBanner(
-          `<strong>Đã gộp ${reviewed.length} thông số từ ảnh "${escImgHtml(caseContext.imageName)}" (<code>code-anh</code>) vào ca hiện tại</strong> theo xác nhận "cùng ca" của bác sĩ. Kiểm tra lại nhãn nguồn từng trường trước khi kết luận.`,
+          `<strong>Đã gộp ${reviewed.length} thông số từ ảnh "${escImgHtml(caseContext.imageName)}" (${srcDesc}) vào ca hiện tại</strong> theo xác nhận "cùng ca" của bác sĩ.`,
           'info'
         );
       }
       renderImageGallery();
       runReader();
     });
+
+    // =========================================================================
+    // 7B-AI. OPTIONAL GEMINI VISION EXTRACTOR (BYOK, Interactions API v1, store: false)
+    // =========================================================================
+    (function initGeminiVisionModule() {
+      const keyInput = document.getElementById('ai-api-key');
+      const modelSelect = document.getElementById('ai-model');
+      const rememberCb = document.getElementById('ai-remember-key');
+      const consentCb = document.getElementById('ai-privacy-consent');
+      const clearBtn = document.getElementById('btn-ai-clear-key');
+      const statusPill = document.getElementById('ai-key-status');
+      const statusMsg = document.getElementById('ai-status-msg');
+      const analyzeBtn = document.getElementById('btn-ai-analyze-img');
+      const configBox = document.getElementById('ai-config-box');
+      if (!keyInput || !analyzeBtn) return;
+
+      const KEY_STORAGE = 'doc_ecg_gemini_key_v1';
+      const MODEL_STORAGE = 'doc_ecg_gemini_model_v1';
+
+      function getSavedKey() {
+        try {
+          return sessionStorage.getItem(KEY_STORAGE) || localStorage.getItem(KEY_STORAGE) || '';
+        } catch (_) { return ''; }
+      }
+      function syncKeyUi() {
+        const k = (keyInput.value || '').trim();
+        if (k) {
+          statusPill.textContent = 'Đã có API key';
+          statusPill.className = 'px-2 py-0.5 rounded-full text-[11px] font-medium badge-green';
+        } else {
+          statusPill.textContent = 'Chưa nhập API key';
+          statusPill.className = 'px-2 py-0.5 rounded-full text-[11px] font-medium badge-soft';
+        }
+      }
+      function persistKey() {
+        const k = (keyInput.value || '').trim();
+        try {
+          if (!k) {
+            sessionStorage.removeItem(KEY_STORAGE);
+            localStorage.removeItem(KEY_STORAGE);
+          } else if (rememberCb && rememberCb.checked) {
+            localStorage.setItem(KEY_STORAGE, k);
+            sessionStorage.removeItem(KEY_STORAGE);
+          } else {
+            sessionStorage.setItem(KEY_STORAGE, k);
+            localStorage.removeItem(KEY_STORAGE);
+          }
+        } catch (_) {}
+        syncKeyUi();
+      }
+      function showAiStatus(html, tone = 'info') {
+        if (!statusMsg) return;
+        statusMsg.classList.remove('hidden');
+        statusMsg.style.borderColor = tone === 'error' ? 'var(--error)' : (tone === 'ok' ? 'var(--success)' : 'var(--primary)');
+        statusMsg.innerHTML = html;
+      }
+
+      // Restore key & model preference if present
+      try {
+        const lsKey = localStorage.getItem(KEY_STORAGE);
+        const ssKey = sessionStorage.getItem(KEY_STORAGE);
+        if (lsKey) { keyInput.value = lsKey; if (rememberCb) rememberCb.checked = true; }
+        else if (ssKey) { keyInput.value = ssKey; }
+        const savedModel = localStorage.getItem(MODEL_STORAGE);
+        if (savedModel && Array.from(modelSelect.options).some(o => o.value === savedModel)) {
+          modelSelect.value = savedModel;
+        }
+      } catch (_) {}
+      syncKeyUi();
+
+      keyInput.addEventListener('input', persistKey);
+      if (rememberCb) rememberCb.addEventListener('change', persistKey);
+      modelSelect.addEventListener('change', () => {
+        try { localStorage.setItem(MODEL_STORAGE, modelSelect.value); } catch (_) {}
+      });
+      if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+          keyInput.value = '';
+          if (rememberCb) rememberCb.checked = false;
+          persistKey();
+          showAiStatus('Đã xóa API key khỏi trình duyệt.', 'info');
+        });
+      }
+
+      const LEAD_SCHEMA = {
+        type: 'object',
+        properties: {
+          st: { type: ['number', 'null'], description: 'ST deviation at J-point in mm (+ elevation, - depression), null if unclear' },
+          q: { type: ['number', 'null'], description: 'Q-wave duration in ms (0 if clearly absent, null if unclear)' },
+          qs: { type: ['string', 'null'], enum: ['yes', 'no', null], description: '"yes" if QS complex present, "no" if clearly absent, null if unclear' },
+          t: { type: ['number', 'null'], description: 'T-wave amplitude in mm (+ upright, - inverted, 0 flat), null if unclear' }
+        },
+        required: ['st', 'q', 'qs', 't']
+      };
+
+      const ECG_AI_SCHEMA = {
+        type: 'object',
+        properties: {
+          quality: { type: 'string', enum: ['CAO', 'TRUNG BÌNH', 'THẤP', 'KHÔNG DÙNG'] },
+          quality_notes: { type: 'string' },
+          intervals_from_printout: { type: 'boolean', description: 'true if HR/PR/QRS/QT/axis were read from printed machine header text' },
+          speed: { type: ['number', 'null'] },
+          gain: { type: ['number', 'null'] },
+          hr: { type: ['number', 'null'] },
+          pr: { type: ['number', 'null'] },
+          qrs: { type: ['number', 'null'] },
+          qt: { type: ['number', 'null'] },
+          axis: { type: ['number', 'null'] },
+          rhythm: { type: ['string', 'null'], enum: ['NSR', 'AF', 'OTHER', null] },
+          v1qrs: { type: ['string', 'null'], enum: ['rS', "rSr'", "rsR'", 'qR', 'QS', 'R', null] },
+          amplitudes: {
+            type: 'object',
+            properties: {
+              SV1: { type: ['number', 'null'] },
+              RV5: { type: ['number', 'null'] },
+              RV6: { type: ['number', 'null'] },
+              RaVL: { type: ['number', 'null'] },
+              SV3: { type: ['number', 'null'] },
+              RV1: { type: ['number', 'null'] },
+              RV3: { type: ['number', 'null'] },
+              limb_max: { type: ['number', 'null'] },
+              chest_max: { type: ['number', 'null'] }
+            }
+          },
+          leads: {
+            type: 'object',
+            properties: {
+              I: LEAD_SCHEMA, II: LEAD_SCHEMA, III: LEAD_SCHEMA,
+              aVR: LEAD_SCHEMA, aVL: LEAD_SCHEMA, aVF: LEAD_SCHEMA,
+              V1: LEAD_SCHEMA, V2: LEAD_SCHEMA, V3: LEAD_SCHEMA,
+              V4: LEAD_SCHEMA, V5: LEAD_SCHEMA, V6: LEAD_SCHEMA
+            }
+          },
+          notes: { type: 'array', items: { type: 'string' } }
+        },
+        required: ['quality', 'quality_notes', 'intervals_from_printout', 'hr', 'pr', 'qrs', 'qt', 'axis', 'rhythm', 'v1qrs', 'amplitudes', 'leads', 'notes']
+      };
+
+      function canvasToJpegBase64(srcCanvas) {
+        const maxW = 1800;
+        const scale = Math.min(1, maxW / srcCanvas.width);
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(srcCanvas.width * scale));
+        c.height = Math.max(1, Math.round(srcCanvas.height * scale));
+        c.getContext('2d').drawImage(srcCanvas, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', 0.90).split(',')[1];
+      }
+
+      function extractInteractionText(resp) {
+        if (resp && Array.isArray(resp.steps)) {
+          const texts = [];
+          for (const step of resp.steps) {
+            if (step.type === 'model_output' && Array.isArray(step.content)) {
+              for (const part of step.content) {
+                if (part.type === 'text' && part.text) texts.push(part.text);
+              }
+            }
+          }
+          if (texts.length) return texts.join('');
+        }
+        if (resp && Array.isArray(resp.outputs)) {
+          return resp.outputs.map(o => o.text || '').join('');
+        }
+        return '';
+      }
+
+      analyzeBtn.addEventListener('click', async () => {
+        const activeItem = getActiveImageItem();
+        if (!activeItem || !activeItem.sourceCanvas) return;
+
+        const apiKey = (keyInput.value || getSavedKey()).trim();
+        if (!apiKey) {
+          if (configBox) configBox.open = true;
+          showAiStatus('<strong>Chưa có Gemini API key:</strong> Hãy dán API key (lấy tại Google AI Studio) và tích ô xác nhận bên trên rồi bấm lại nút AI.', 'error');
+          keyInput.focus();
+          return;
+        }
+        if (!consentCb || !consentCb.checked) {
+          if (configBox) configBox.open = true;
+          showAiStatus('<strong>Cần xác nhận trước khi gửi ảnh:</strong> Hãy tích ô <em>"Tôi xác nhận ảnh này là ảnh học tập / tổng hợp (KHÔNG chứa ảnh bệnh nhân thật)..."</em> để tiếp tục.', 'error');
+          if (consentCb) consentCb.focus();
+          return;
+        }
+
+        const model = modelSelect.value || 'gemini-helium';
+        const origText = analyzeBtn.textContent;
+        analyzeBtn.disabled = true;
+        analyzeBtn.textContent = '⏳ AI đang phân tích ảnh...';
+        showAiStatus(`Đang gửi ảnh tới <strong>${escImgHtml(model)}</strong> (<code>store: false</code>)...`, 'info');
+
+        try {
+          const b64 = canvasToJpegBase64(activeItem.sourceCanvas);
+          const prompt = [
+            'Bạn là công cụ trích xuất thông số đo điện tâm đồ (ECG) phục vụ học tập. KHÔNG tự kết luận chẩn đoán.',
+            'Hãy đọc cẩn thận ảnh ECG này và trả về đúng JSON theo schema:',
+            '1) Ưu tiên đọc chính xác các thông số in sẵn của máy ECG (HR, PR, QRS, QT, Trục QRS, tốc độ giấy mm/s, chuẩn biên độ mm/mV) nếu nhìn rõ — đặt intervals_from_printout = true.',
+            '2) Nếu không có số máy in, chỉ ước lượng từ lưới chuẩn khi nhìn rõ; bất kỳ thông số nào mờ, bị cắt hoặc không chắc chắn thì PHẢI trả về null (tuyệt đối KHÔNG đoán bừa).',
+            '3) Với 12 chuyển đạo (I, II, III, aVR, aVL, aVF, V1–V6): chỉ điền st (mm tại điểm J), q (ms, 0 nếu rõ ràng không có sóng Q), qs ("yes"/"no"), t (mm, dương/âm/0) cho những chuyển đạo nhìn rõ sóng và đường đẳng điện; không rõ thì để null.',
+            '4) Biên độ R/S (mm): SV1, RV5, RV6, RaVL, SV3, RV1, RV3, limb_max (biên độ QRS lớn nhất các CĐ chi), chest_max (biên độ QRS lớn nhất các CĐ ngực).',
+            '5) Ghi rõ hạn chế chất lượng hoặc chuyển đạo không chắc chắn vào quality_notes và notes bằng tiếng Việt ngắn gọn.'
+          ].join('\n');
+
+          const res = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey
+            },
+            body: JSON.stringify({
+              model,
+              store: false,
+              input: [
+                { type: 'image', mime_type: 'image/jpeg', data: b64 },
+                { type: 'text', text: prompt }
+              ],
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: ECG_AI_SCHEMA
+              }
+            })
+          });
+
+          const rawJson = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            const errMsg = rawJson?.error?.message || `HTTP ${res.status}`;
+            throw new Error(errMsg);
+          }
+
+          const outText = extractInteractionText(rawJson);
+          if (!outText) throw new Error('API không trả về nội dung JSON.');
+          const parsed = JSON.parse(outText);
+
+          activeItem.aiResult = { model, data: parsed, ts: Date.now() };
+          imgState.aiResult = activeItem.aiResult;
+          if (parsed.quality === 'KHÔNG DÙNG') {
+            activeItem.status = 'unusable';
+          } else {
+            activeItem.status = 'measured_ok';
+            caseContext.imageName = activeItem.name;
+            caseContext.imageStatus = 'measured_ok';
+          }
+
+          renderImageReviewUI();
+          renderImageGallery();
+          renderCaseStatus();
+          showAiStatus(`<strong>✨ Hoàn tất (${escImgHtml(model)}):</strong> Đã trích xuất thông số vào bảng duyệt bên dưới. Hãy kiểm tra rồi bấm <strong>▶ Đọc ECG từ ảnh này</strong>.`, 'ok');
+        } catch (err) {
+          const msg = err && err.message ? err.message : String(err);
+          showAiStatus(`<strong>Lỗi gọi Gemini API:</strong> ${escImgHtml(msg)}. Kiểm tra lại API key, hạn mức (quota) hoặc kết nối mạng.`, 'error');
+        } finally {
+          analyzeBtn.disabled = false;
+          analyzeBtn.textContent = origText;
+        }
+      });
+    })();
 
     // Synthetic ECG Test Image Generator (NO patient data!)
     function generateSyntheticECG(kind) {
