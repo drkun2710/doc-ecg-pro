@@ -198,6 +198,18 @@
 
               <!-- Image Workspace (shown once an image is loaded) -->
               <div id="img-workspace" class="hidden space-y-3 pt-2 border-t border-[var(--border)]">
+                <!-- Prominent Quick Read Action Bar (always visible above canvas) -->
+                <div id="img-read-actionbar" class="flex flex-wrap items-center justify-between gap-2.5 p-2.5 rounded-xl border border-[var(--primary)] bg-[var(--primary-soft)] text-xs">
+                  <div class="min-w-0">
+                    <div class="font-bold text-[var(--foreground)]">Thao tác nhanh cho ảnh đang xem</div>
+                    <div id="img-quick-status" class="text-[var(--muted-foreground)]">Đang chờ đo ảnh tự động...</div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="btn-quick-read-img" class="px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90 disabled:opacity-40 shadow-sm" disabled>▶ Đọc ECG từ ảnh này</button>
+                    <button type="button" id="btn-scroll-review" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] font-medium hover:border-[var(--primary)]">Xem &amp; chỉnh số đo ↓</button>
+                  </div>
+                </div>
+
                 <!-- Viewer Toolbar -->
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div class="flex flex-wrap items-center gap-2">
@@ -248,7 +260,7 @@
                   </div>
 
                   <!-- Physician Review & Edit Before Interpretation (7 cols) -->
-                  <div class="lg:col-span-7 border border-[var(--border)] rounded-xl p-3 bg-[var(--card)] space-y-2.5">
+                  <div id="img-review-card" class="lg:col-span-7 border border-[var(--border)] rounded-xl p-3 bg-[var(--card)] space-y-2.5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <div class="font-bold">Xem &amp; chỉnh số đo từ ảnh trước khi nhận định</div>
@@ -3422,14 +3434,18 @@ ${suggest}
       const warnEl = document.getElementById('img-warnings');
       const revEl = document.getElementById('img-review-body');
       const applyBtn = document.getElementById('btn-apply-img-data');
+      const quickReadBtn = document.getElementById('btn-quick-read-img');
+      const quickStatus = document.getElementById('img-quick-status');
 
       if (!r) {
         confEl.className = 'px-2 py-0.5 rounded-full font-bold badge-soft';
         confEl.textContent = 'Chưa đo';
         metaEl.innerHTML = `<div class="p-1.5 rounded border border-[var(--border)] bg-[var(--background)]">Kích thước: <strong>${imgState.width}×${imgState.height}</strong></div>`;
-        warnEl.innerHTML = '<li>Bấm "Đo ảnh tự động" để kiểm tra lưới, xung chuẩn và trích xuất số đo.</li>';
+        warnEl.innerHTML = '<li>Bấm "Đo ảnh đang xem" để kiểm tra lưới, xung chuẩn và trích xuất số đo.</li>';
         revEl.innerHTML = '<p class="text-[var(--muted-foreground)]">Chưa có số đo tự động. Bạn cũng có thể kéo thước Caliper trên ảnh để đo tay.</p>';
         applyBtn.disabled = true;
+        if (quickReadBtn) quickReadBtn.disabled = true;
+        if (quickStatus) quickStatus.textContent = 'Ảnh chưa đo tự động — bấm "Đo ảnh đang xem" để phân tích lưới & sóng.';
         return;
       }
 
@@ -3456,6 +3472,8 @@ ${suggest}
       if (r.do_tin_cay === 'KHÔNG DÙNG') {
         revEl.innerHTML = `<div class="p-2.5 rounded-lg border border-[var(--error)] bg-[var(--background)] text-[var(--error)] font-medium">Ảnh không đạt chất lượng đo tự động (${r.do_tin_cay}) — hệ thống KHÔNG suy đoán số đo. Vui lòng chụp lại ảnh rõ có lưới, hiệu chuẩn tay 1 ô lớn để đo bằng Caliper, hoặc nhập trực tiếp thông số máy in ở bảng dưới.</div>`;
         applyBtn.disabled = true;
+        if (quickReadBtn) quickReadBtn.disabled = true;
+        if (quickStatus) quickStatus.innerHTML = `<span class="text-[var(--error)] font-semibold">⚠️ Độ tin cậy: KHÔNG DÙNG</span> — ảnh mờ hoặc không nhận diện được lưới 5 mm. Không áp dụng, không suy đoán; hãy chọn ảnh rõ hơn hoặc nhập chỉ số ở mục B–D.`;
         return;
       }
 
@@ -3517,7 +3535,16 @@ ${suggest}
         </div>
         ${unreliableNote}
       `;
-      applyBtn.disabled = rows.length === 0;
+      const canApply = rows.length > 0;
+      applyBtn.disabled = !canApply;
+      if (quickReadBtn) quickReadBtn.disabled = !canApply;
+      if (quickStatus) {
+        const hrPart = r.hr_trung_vi != null ? ` · HR ~${r.hr_trung_vi} l/ph` : '';
+        const stCount = Object.keys(r.st_j_cho_ecg_core).length;
+        quickStatus.innerHTML = canApply
+          ? `Đã đo tự động · <strong>Độ tin cậy: ${r.do_tin_cay}</strong>${hrPart} · ${stCount} CĐ ST tin cậy (${rows.length} thông số chờ BS duyệt). Bấm <strong>▶ Đọc ECG từ ảnh này</strong> hoặc kiểm tra vạch xanh/tím và chỉnh số bên dưới.`
+          : `Chưa trích xuất được thông số đạt chuẩn để áp dụng — hãy kéo thước Caliper hoặc nhập tay.`;
+      }
     }
 
     function hasAnyCaseData() {
@@ -3682,6 +3709,10 @@ ${suggest}
         document.getElementById('img-warnings').innerHTML = `<li class="text-[var(--error)]">${escImgHtml(item.errorMsg || 'Không đọc được tệp ảnh (tệp hỏng hoặc định dạng không hỗ trợ).')}</li>`;
         document.getElementById('img-review-body').innerHTML = `<div class="p-2.5 rounded-lg border border-[var(--error)] bg-[var(--background)] text-[var(--error)] font-medium">Không đọc được tệp ảnh "${escImgHtml(item.name)}" — không áp dụng, không suy đoán.</div>`;
         document.getElementById('btn-apply-img-data').disabled = true;
+        const quickReadBtn = document.getElementById('btn-quick-read-img');
+        const quickStatus = document.getElementById('img-quick-status');
+        if (quickReadBtn) quickReadBtn.disabled = true;
+        if (quickStatus) quickStatus.innerHTML = `<span class="text-[var(--error)] font-semibold">⚠️ Lỗi đọc tệp ảnh</span> — không áp dụng, không suy đoán.`;
 
         if (isNewUpload) {
           caseContext.imageName = item.name;
@@ -3941,9 +3972,34 @@ ${suggest}
         });
 
         selectImageAt(firstNewIdx, { isNewUpload: true });
+        for (let i = firstNewIdx; i < imgState.items.length; i++) {
+          if (imgState.items[i].sourceCanvas && imgState.items[i].status !== 'error') {
+            measureItemAt(i);
+          }
+        }
         if (skipped > 0) {
           showCaseBanner(`<strong>Đã nạp ${toLoad.length} ảnh (bỏ qua ${skipped} ảnh do vượt giới hạn ${imgState.maxItems} ảnh/phiên trong RAM).</strong>`, 'warn');
         }
+      });
+    }
+
+    // Quick Read button (top of workspace) -> applies reviewed image data and scrolls to reading panel
+    const quickReadImgBtn = document.getElementById('btn-quick-read-img');
+    if (quickReadImgBtn) {
+      quickReadImgBtn.addEventListener('click', () => {
+        const applyBtn = document.getElementById('btn-apply-img-data');
+        if (applyBtn && !applyBtn.disabled) {
+          applyBtn.click();
+          const outPanel = document.getElementById('out-panel');
+          if (outPanel) outPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    }
+    const scrollReviewBtn = document.getElementById('btn-scroll-review');
+    if (scrollReviewBtn) {
+      scrollReviewBtn.addEventListener('click', () => {
+        const reviewCard = document.getElementById('img-review-card');
+        if (reviewCard) reviewCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
       });
     }
 
