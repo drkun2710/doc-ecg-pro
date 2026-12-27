@@ -1,0 +1,25 @@
+{
+  "name": "Doc ECG Pro — Học & Đọc Điện Tim",
+  "short_name": "Doc ECG Pro",
+  "description": "Ứng dụng học tập và hỗ trợ đọc điện tâm đồ 12 chuyển đạo (bản học tập/thử nghiệm, không dùng chẩn đoán lâm sàng).",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1526",
+  "theme_color": "#0b1526",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
