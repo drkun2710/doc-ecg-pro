@@ -1854,6 +1854,10 @@ ${suggest}
           : (d.age == null && d.hr != null ? 'CHỜ TUỔI CA MỚI' : 'Chưa đủ số đo');
         const preTiles = [];
         if (d.hr != null) preTiles.push({ k: `HR (${d.src.hr})`, v: `${d.hr} l/ph` });
+        if (d.pr != null) preTiles.push({ k: `PR (${d.src.pr})`, v: `${d.pr} ms` });
+        if (d.qrs != null) preTiles.push({ k: `QRS (${d.src.qrs})`, v: `${d.qrs} ms` });
+        if (d.qt != null) preTiles.push({ k: `QT (${d.src.qt})`, v: `${d.qt} ms` });
+        if (d.axis != null) preTiles.push({ k: `Trục (${d.src.axis})`, v: `${d.axis}°` });
         if (Object.keys(d.st_j).length) preTiles.push({ k: `ST đã nạp (${d.src.st})`, v: `${Object.keys(d.st_j).length} CĐ` });
         metricsEl.innerHTML = preTiles.map(t => `
           <div class="p-2 rounded-lg border border-[var(--border)] bg-[var(--card)]">
@@ -1861,15 +1865,48 @@ ${suggest}
             <div class="font-bold text-sm mt-0.5">${t.v}</div>
           </div>
         `).join('');
-        datEl.innerHTML = `<li class="p-2.5 rounded-lg border border-[var(--warning)] bg-[var(--card)] text-[var(--foreground)]">${
-          isImgUnusable
-            ? `<strong>Ảnh mới (${caseContext.imageName || 'ảnh ECG'}) không đủ chất lượng để đo tự động.</strong> Không áp dụng số đo, không suy đoán dữ liệu thiếu và không giữ kết quả ca cũ. Hãy chọn ảnh rõ nét hơn hoặc tự nhập chỉ số mới.`
-            : isImgPending
-            ? `<strong>Đang chờ đo và duyệt số đo từ ảnh mới (${caseContext.imageName || 'ảnh ECG'}).</strong> Dữ liệu ca cũ đã được xóa để tránh trộn ca — bấm <em>Đo ảnh tự động</em> rồi <em>Áp dụng số đo đã duyệt</em>, hoặc tự nhập chỉ số mới.`
-            : d.age == null && d.hr != null
-            ? '<strong>Chưa chạy nhận định vì chưa có Tuổi của ca này</strong> (ngưỡng AHA người lớn &amp; Park 7e nhi khoa khác nhau; phần mềm không tự dùng lại tuổi ca cũ). Hãy nhập <strong>Tuổi</strong> và xác nhận <strong>Giới</strong> ở cột trái.'
-            : res.error
-        }</li>`;
+
+        const needsAgeOnly = !isImgUnusable && !isImgPending && d.age == null && d.hr != null;
+        if (needsAgeOnly) {
+          const curSex = document.getElementById('in-sex').value || 'khong_ro';
+          datEl.innerHTML = `<li class="p-3 rounded-xl border border-[var(--warning)] bg-[var(--card)] text-[var(--foreground)] space-y-2.5">
+            <div><strong>Chỉ còn thiếu Tuổi để chạy bảng đọc 12 bước</strong> (ngưỡng người lớn AHA &amp; nhi khoa Park 7e khác nhau nên phần mềm không tự dùng lại tuổi ca cũ). Nhập nhanh ngay tại đây:</div>
+            <div class="flex flex-wrap items-end gap-2">
+              <label class="flex flex-col gap-1 text-xs">
+                <span class="text-[var(--muted-foreground)] font-medium">Tuổi (năm) *</span>
+                <input type="number" id="quick-age-input" min="0" max="120" step="0.1" placeholder="VD: 58" class="mono w-28" />
+              </label>
+              <label class="flex flex-col gap-1 text-xs">
+                <span class="text-[var(--muted-foreground)] font-medium">Giới tính *</span>
+                <select id="quick-sex-select">
+                  <option value="khong_ro"${curSex === 'khong_ro' ? ' selected' : ''}>Không rõ</option>
+                  <option value="nam"${curSex === 'nam' ? ' selected' : ''}>Nam</option>
+                  <option value="nu"${curSex === 'nu' ? ' selected' : ''}>Nữ</option>
+                </select>
+              </label>
+              <button type="button" id="btn-quick-age-apply" class="px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90">▶ Chạy đọc ECG ngay</button>
+            </div>
+          </li>`;
+          const qAge = document.getElementById('quick-age-input');
+          const qSex = document.getElementById('quick-sex-select');
+          const qBtn = document.getElementById('btn-quick-age-apply');
+          const applyQuickAge = () => {
+            if (!qAge || qAge.value === '') { if (qAge) qAge.focus(); return; }
+            document.getElementById('in-age').value = qAge.value;
+            if (qSex) document.getElementById('in-sex').value = qSex.value;
+            runReader();
+          };
+          if (qBtn) qBtn.addEventListener('click', applyQuickAge);
+          if (qAge) qAge.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); applyQuickAge(); } });
+        } else {
+          datEl.innerHTML = `<li class="p-2.5 rounded-lg border border-[var(--warning)] bg-[var(--card)] text-[var(--foreground)]">${
+            isImgUnusable
+              ? `<strong>Ảnh mới (${caseContext.imageName || 'ảnh ECG'}) không đủ chất lượng để đo tự động.</strong> Không áp dụng số đo, không suy đoán dữ liệu thiếu và không giữ kết quả ca cũ. Hãy chọn ảnh rõ nét hơn hoặc tự nhập chỉ số mới.`
+              : isImgPending
+              ? `<strong>Đang chờ đo và duyệt số đo từ ảnh mới (${caseContext.imageName || 'ảnh ECG'}).</strong> Dữ liệu ca cũ đã được xóa để tránh trộn ca — bấm <em>Đo ảnh đang xem</em> hoặc <em>✨ Đọc đủ thông số bằng AI</em>, rồi bấm <em>▶ Đọc ECG từ ảnh này</em>.`
+              : res.error
+          }</li>`;
+        }
         flagsWrap.classList.add('hidden');
         document.getElementById('out-report').value = '';
         return;

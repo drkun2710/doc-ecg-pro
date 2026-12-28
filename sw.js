@@ -1,4 +1,4 @@
-const CACHE_NAME = 'doc-ecg-pro-v5';
+const CACHE_NAME = 'doc-ecg-pro-v6';
 const ASSETS = [
   './',
   './index.html',
