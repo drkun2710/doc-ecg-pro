@@ -4727,7 +4727,7 @@ ${suggest}
         properties: {
           st: { type: ['number', 'null'], description: 'ST deviation at J-point in mm (+ elevation, - depression), null if unclear' },
           q: { type: ['number', 'null'], description: 'Q-wave duration in ms (0 if clearly absent, null if unclear)' },
-          qs: { type: ['string', 'null'], enum: ['yes', 'no', null], description: '"yes" if QS complex present, "no" if clearly absent, null if unclear' },
+          qs: { type: ['string', 'null'], description: 'Must be "yes", "no", or null if unclear' },
           t: { type: ['number', 'null'], description: 'T-wave amplitude in mm (+ upright, - inverted, 0 flat), null if unclear' }
         },
         required: ['st', 'q', 'qs', 't']
@@ -4746,8 +4746,8 @@ ${suggest}
           qrs: { type: ['number', 'null'] },
           qt: { type: ['number', 'null'] },
           axis: { type: ['number', 'null'] },
-          rhythm: { type: ['string', 'null'], enum: ['NSR', 'AF', 'OTHER', null] },
-          v1qrs: { type: ['string', 'null'], enum: ['rS', "rSr'", "rsR'", 'qR', 'QS', 'R', null] },
+          rhythm: { type: ['string', 'null'], description: 'Must be "NSR", "AF", "OTHER", or null' },
+          v1qrs: { type: ['string', 'null'], description: 'Must be "rS", "rSr\'", "rsR\'", "qR", "QS", "R", or null' },
           amplitudes: {
             type: 'object',
             properties: {
@@ -4824,9 +4824,11 @@ ${suggest}
 
         const model = modelSelect.value || 'gemini-helium';
         const origText = analyzeBtn.textContent;
+        const quickStatus = document.getElementById('img-quick-status');
         analyzeBtn.disabled = true;
         analyzeBtn.textContent = '⏳ AI đang phân tích ảnh...';
         showAiStatus(`Đang gửi ảnh tới <strong>${escImgHtml(model)}</strong> (<code>store: false</code>)...`, 'info');
+        if (quickStatus) quickStatus.innerHTML = `⏳ Đang gửi ảnh tới <strong>${escImgHtml(model)}</strong> để trích xuất thông số...`;
 
         try {
           const b64 = canvasToJpegBase64(activeItem.sourceCanvas);
@@ -4840,26 +4842,32 @@ ${suggest}
             '5) Ghi rõ hạn chế chất lượng hoặc chuyển đạo không chắc chắn vào quality_notes và notes bằng tiếng Việt ngắn gọn.'
           ].join('\n');
 
-          const res = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': apiKey
-            },
-            body: JSON.stringify({
-              model,
-              store: false,
-              input: [
-                { type: 'image', mime_type: 'image/jpeg', data: b64 },
-                { type: 'text', text: prompt }
-              ],
-              response_format: {
-                type: 'text',
-                mime_type: 'application/json',
-                schema: ECG_AI_SCHEMA
-              }
-            })
+          const payload = JSON.stringify({
+            model,
+            store: false,
+            input: [
+              { type: 'text', text: prompt },
+              { type: 'image', mime_type: 'image/jpeg', data: b64 }
+            ],
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: ECG_AI_SCHEMA
+            }
           });
+
+          let res = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+            body: payload
+          });
+          if (res.status === 404) {
+            res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey, 'Api-Revision': '2026-05-20' },
+              body: payload
+            });
+          }
 
           const rawJson = await res.json().catch(() => ({}));
           if (!res.ok) {
@@ -4867,7 +4875,7 @@ ${suggest}
             throw new Error(errMsg);
           }
 
-          const outText = extractInteractionText(rawJson);
+          const outText = extractInteractionText(rawJson).trim().replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
           if (!outText) throw new Error('API không trả về nội dung JSON.');
           const parsed = JSON.parse(outText);
 
@@ -4887,7 +4895,9 @@ ${suggest}
           showAiStatus(`<strong>✨ Hoàn tất (${escImgHtml(model)}):</strong> Đã trích xuất thông số vào bảng duyệt bên dưới. Hãy kiểm tra rồi bấm <strong>▶ Đọc ECG từ ảnh này</strong>.`, 'ok');
         } catch (err) {
           const msg = err && err.message ? err.message : String(err);
+          if (configBox) configBox.open = true;
           showAiStatus(`<strong>Lỗi gọi Gemini API:</strong> ${escImgHtml(msg)}. Kiểm tra lại API key, hạn mức (quota) hoặc kết nối mạng.`, 'error');
+          if (quickStatus) quickStatus.innerHTML = `<span class="text-[var(--error)] font-semibold">⚠️ Lỗi gọi Gemini API:</span> ${escImgHtml(msg)}`;
         } finally {
           analyzeBtn.disabled = false;
           analyzeBtn.textContent = origText;
