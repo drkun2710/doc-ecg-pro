@@ -1896,8 +1896,16 @@ ${suggest}
             if (qSex) document.getElementById('in-sex').value = qSex.value;
             runReader();
           };
+          if (qAge) {
+            qAge.addEventListener('input', (ev) => ev.stopPropagation());
+            qAge.addEventListener('change', (ev) => ev.stopPropagation());
+            qAge.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); applyQuickAge(); } });
+          }
+          if (qSex) {
+            qSex.addEventListener('input', (ev) => ev.stopPropagation());
+            qSex.addEventListener('change', (ev) => ev.stopPropagation());
+          }
           if (qBtn) qBtn.addEventListener('click', applyQuickAge);
-          if (qAge) qAge.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); applyQuickAge(); } });
         } else {
           datEl.innerHTML = `<li class="p-2.5 rounded-lg border border-[var(--warning)] bg-[var(--card)] text-[var(--foreground)]">${
             isImgUnusable
