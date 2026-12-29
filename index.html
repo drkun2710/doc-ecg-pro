@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Doc ECG Pro — Học &amp; Đọc Điện Tâm Đồ (Bản Độc Lập)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230369a1'/%3E%3Cpolyline points='3,16 9,16 12,7 16,25 20,12 23,16 29,16' fill='none' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
     <meta name="theme-color" content="#0b1526" />
@@ -92,7 +92,7 @@
           </div>
 
           <!-- Preset Bar -->
-          <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 pb-3 border-b border-[var(--border)]">
+          <div class="mobile-hscroll flex flex-wrap items-center gap-1.5 sm:gap-2 pb-3 border-b border-[var(--border)]">
             <span class="text-xs font-semibold text-[var(--muted-foreground)] mr-1">Nạp nhanh mẫu tổng hợp:</span>
             <button type="button" data-preset="normal" class="preset-btn btn-ghost text-xs px-2.5 py-1.5 rounded-lg">⚪ Mẫu tham chiếu đủ số (không cờ)</button>
             <button type="button" data-preset="stemi_inf_rbbb" class="preset-btn btn-ghost text-xs px-2.5 py-1.5 rounded-lg">🔴 STEMI dưới–sau + RBBB</button>
@@ -171,7 +171,7 @@
               </div>
 
               <!-- Synthetic test image buttons (no patient data) -->
-              <div class="flex flex-wrap items-center gap-2 text-xs pt-1">
+              <div class="mobile-hscroll flex flex-wrap items-center gap-2 text-xs pt-1">
                 <span class="text-[var(--muted-foreground)]">Thử nhanh bằng ảnh ECG tổng hợp (không dùng ảnh bệnh nhân):</span>
                 <button type="button" data-synth="strip_72" class="synth-btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">Ảnh tổng hợp: Dải nhịp 72 l/ph</button>
                 <button type="button" data-synth="his3x4_68" class="synth-btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">Ảnh tổng hợp: 3×4 (68 l/ph, ST↑ DII/DIII/aVF)</button>
@@ -333,7 +333,7 @@
               <div id="case-isolation-banner" class="hidden disclaimer-bar text-xs p-3 rounded-xl space-y-1" role="status" aria-live="polite"></div>
 
               <!-- Basic Demographics & Intervals -->
-              <div class="ecg-card p-4 space-y-3.5">
+              <div id="section-basic-inputs" class="ecg-card p-4 space-y-3.5">
                 <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
                   <h2 class="text-sm font-bold flex items-center gap-2">
                     <span class="step-pill">B</span>
@@ -786,6 +786,16 @@
       </section>
     </main>
   </div>
+
+  <!-- Mobile Sticky Bottom Quick-Bar (visible on < 1024px when Tab 1 is active) -->
+  <nav id="mobile-quick-bar" class="mobile-quick-bar" aria-label="Điều hướng nhanh trên điện thoại">
+    <button type="button" class="mobile-quick-btn" data-mjump="img-module">📷 Ảnh</button>
+    <button type="button" class="mobile-quick-btn" data-mjump="section-basic-inputs">📝 Nhập số</button>
+    <button type="button" class="mobile-quick-btn is-primary" data-mjump="out-panel">
+      <span>📋 Kết quả</span>
+      <span id="mobile-bar-status" class="text-[10px] px-1.5 py-0.5 rounded-full bg-white/20 font-bold"></span>
+    </button>
+  </nav>
 
   <script>
     // =========================================================================
@@ -5136,6 +5146,50 @@ ${suggest}
     renderCaseStage();
     updateScoreBadge();
     initSkillViewer();
+
+    function initMobileQuickBar() {
+      // Hint numeric/decimal keyboard on phones for all number inputs
+      document.querySelectorAll('input[type="number"]').forEach((inp) => {
+        if (!inp.hasAttribute('inputmode')) inp.setAttribute('inputmode', 'decimal');
+      });
+
+      const bar = document.getElementById('mobile-quick-bar');
+      const statusEl = document.getElementById('mobile-bar-status');
+      const mucEl = document.getElementById('out-muc');
+      const readerPanel = document.getElementById('panel-reader');
+      if (!bar) return;
+
+      bar.querySelectorAll('[data-mjump]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = document.getElementById(btn.dataset.mjump);
+          if (!target) return;
+          if (target.tagName === 'DETAILS') target.open = true;
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      });
+
+      const syncBar = () => {
+        if (readerPanel) bar.hidden = readerPanel.hidden;
+        if (!statusEl || !mucEl) return;
+        const txt = (mucEl.textContent || '').trim();
+        let shortTxt = '';
+        if (txt.includes('🔴')) shortTxt = '🔴 Khẩn';
+        else if (txt.includes('CHỜ TUỔI')) shortTxt = 'Chờ tuổi';
+        else if (txt.includes('KHÔNG DÙNG')) shortTxt = '⚠️ Ảnh kém';
+        else if (txt.includes('CHỜ DUYỆT')) shortTxt = 'Chờ duyệt';
+        else if (txt.includes('🟡')) shortTxt = '🟡 Lưu ý';
+        else if (txt.includes('CHƯA ĐỦ')) shortTxt = 'Thiếu số';
+        else if (txt) shortTxt = 'Xem';
+        statusEl.textContent = shortTxt;
+        statusEl.style.display = shortTxt ? 'inline-block' : 'none';
+      };
+
+      if (mucEl) new MutationObserver(syncBar).observe(mucEl, { childList: true, characterData: true, subtree: true });
+      if (readerPanel) new MutationObserver(syncBar).observe(readerPanel, { attributes: true, attributeFilter: ['hidden'] });
+      syncBar();
+    }
+
+    initMobileQuickBar();
 
     window.addEventListener('themechange', () => {
       drawSimECG();
