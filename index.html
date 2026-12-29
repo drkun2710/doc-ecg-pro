@@ -4897,31 +4897,31 @@ ${suggest}
             '5) Ghi rõ hạn chế chất lượng hoặc chuyển đạo không chắc chắn vào quality_notes và notes bằng tiếng Việt ngắn gọn.'
           ].join('\n');
 
-          const payload = JSON.stringify({
+          const makeBody = (withSchema) => JSON.stringify({
             model,
             store: false,
             input: [
               { type: 'text', text: prompt },
               { type: 'image', mime_type: 'image/jpeg', data: b64 }
             ],
-            response_format: {
-              type: 'text',
-              mime_type: 'application/json',
-              schema: ECG_AI_SCHEMA
-            }
+            response_format: withSchema
+              ? { type: 'text', mime_type: 'application/json', schema: ECG_AI_SCHEMA }
+              : { type: 'text', mime_type: 'application/json' }
           });
 
-          let res = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
+          const postInteraction = (url, withSchema) => fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-            body: payload
+            body: makeBody(withSchema)
           });
+
+          let res = await postInteraction('https://generativelanguage.googleapis.com/v1/interactions', true);
+          if (res.status === 400) {
+            // Retry without constrained schema in case of schema complexity/state-limit 400
+            res = await postInteraction('https://generativelanguage.googleapis.com/v1/interactions', false);
+          }
           if (res.status === 404) {
-            res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey, 'Api-Revision': '2026-05-20' },
-              body: payload
-            });
+            res = await postInteraction('https://generativelanguage.googleapis.com/v1beta/interactions', false);
           }
 
           const rawJson = await res.json().catch(() => ({}));
